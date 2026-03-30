@@ -1,0 +1,2 @@
+# transkrypcja
+transkrypcja
