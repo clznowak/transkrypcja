@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transkrypcja Spotkań</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #1a1a1a; }
+  .wrap { max-width: 600px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 16px; color: #1a1a1a; }
+  .card { background: #fff; border-radius: 14px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+  .section-title { font-size: 15px; font-weight: 600; margin-bottom: 10px; color: #1a1a1a; }
+  .label { font-size: 13px; color: #666; margin-bottom: 6px; }
+  input[type=text], input[type=password], textarea {
+    width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 10px;
+    font-size: 14px; background: #fafafa; color: #1a1a1a; font-family: inherit;
+    -webkit-appearance: none;
+  }
+  input[type=text]:focus, input[type=password]:focus, textarea:focus {
+    outline: none; border-color: #888; background: #fff;
+  }
+  textarea { min-height: 120px; resize: vertical; line-height: 1.6; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 13px 20px; border-radius: 12px; border: none;
+    font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit;
+    transition: opacity 0.15s, transform 0.1s; width: 100%; margin-top: 10px;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary { background: #1a1a1a; color: #fff; }
+  .btn-red { background: #E24B4A; color: #fff; }
+  .btn-outline { background: #fff; color: #1a1a1a; border: 1.5px solid #ddd; }
+  .btn-green { background: #2d7a3a; color: #fff; }
+  .btn-copy { background: #f0f0f0; color: #333; font-size: 13px; padding: 8px 14px; width: auto; margin-top: 8px; border-radius: 8px; }
+  .timer { font-size: 42px; font-weight: 700; text-align: center; padding: 10px 0; font-variant-numeric: tabular-nums; color: #1a1a1a; }
+  .rec-row { display: flex; align-items: center; gap: 8px; justify-content: center; margin-bottom: 4px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #E24B4A; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.2} }
+  .status { font-size: 13px; margin-top: 8px; min-height: 18px; color: #666; }
+  .status.ok { color: #2d7a3a; }
+  .status.err { color: #E24B4A; }
+  .hidden { display: none; }
+  .divider { border: none; border-top: 1px solid #eee; margin: 14px 0; }
+  .file-label {
+    display: block; padding: 12px; border: 1.5px dashed #ccc; border-radius: 10px;
+    text-align: center; font-size: 14px; color: #666; cursor: pointer; margin-top: 6px;
+  }
+  .file-label:active { background: #f0f0f0; }
+  input[type=file] { display: none; }
+  .progress-bar { height: 4px; background: #eee; border-radius: 4px; margin-top: 10px; overflow: hidden; }
+  .progress-fill { height: 100%; background: #1a1a1a; border-radius: 4px; transition: width 0.3s; width: 0%; }
+  .key-saved { font-size: 12px; color: #2d7a3a; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>🎙 Transkrypcja Spotkań</h1>
+
+  <div class="card">
+    <div class="section-title">Klucz API OpenAI</div>
+    <div class="label">Wpisz raz — zostanie zapamiętany</div>
+    <input type="password" id="apiKey" placeholder="sk-proj-..." oninput="saveKey()" />
+    <div class="key-saved hidden" id="keySaved">✓ Klucz zapisany lokalnie</div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">Nagraj spotkanie</div>
+    <div class="timer" id="timer">00:00</div>
+    <div class="rec-row hidden" id="recRow"><div class="dot"></div><span style="font-size:14px;color:#E24B4A;font-weight:600;">Nagrywanie...</span></div>
+    <button class="btn btn-primary" id="btnStart" onclick="startRec()">&#9679;&nbsp; Rozpocznij nagrywanie</button>
+    <button class="btn btn-red hidden" id="btnStop" onclick="stopRec()">&#9632;&nbsp; Zatrzymaj</button>
+    <div class="status" id="recStatus"></div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">Wgraj plik audio</div>
+    <div class="label">m4a, mp3, wav, ogg, webm — np. z dyktafonu lub ACR</div>
+    <label class="file-label" for="fileInput">
+      📂 Kliknij aby wybrać plik audio
+    </label>
+    <input type="file" id="fileInput" accept="audio/*" onchange="handleFile(event)" />
+    <div class="status" id="fileStatus"></div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">Kontekst (opcjonalnie)</div>
+    <input type="text" id="context" placeholder="np. wycena oczyszczalni, klient z gminy Świdnica" />
+  </div>
+
+  <button class="btn btn-green" id="btnTranscribe" onclick="transcribe()" disabled>Transkrybuj i generuj mail ↗</button>
+  <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
+  <div class="status" id="transcribeStatus" style="text-align:center;margin-top:6px;"></div>
+
+  <div class="card hidden" id="resultCard" style="margin-top:14px;">
+    <div class="section-title">Transkrypcja</div>
+    <textarea id="transcriptOut" readonly></textarea>
+    <button class="btn btn-copy" onclick="copy('transcriptOut', this)">Kopiuj transkrypcję</button>
+
+    <div class="divider"></div>
+    <div class="section-title">Podsumowanie spotkania</div>
+    <textarea id="summaryOut" readonly></textarea>
+    <button class="btn btn-copy" onclick="copy('summaryOut', this)">Kopiuj podsumowanie</button>
+
+    <div class="divider"></div>
+    <div class="section-title">Mail do klienta</div>
+    <textarea id="emailOut" readonly style="min-height:220px;"></textarea>
+    <button class="btn btn-copy" onclick="copy('emailOut', this)">Kopiuj maila</button>
+  </div>
+
+</div>
+
+<script>
+let mediaRecorder, audioChunks = [], audioBlob = null, timerInterval, seconds = 0;
+
+window.onload = function() {
+  const saved = localStorage.getItem('oai_key');
+  if (saved) {
+    document.getElementById('apiKey').value = saved;
+    document.getElementById('keySaved').classList.remove('hidden');
+  }
+};
+
+function saveKey() {
+  const k = document.getElementById('apiKey').value.trim();
+  if (k.startsWith('sk-')) {
+    localStorage.setItem('oai_key', k);
+    document.getElementById('keySaved').classList.remove('hidden');
+  }
+}
+
+function getKey() { return document.getElementById('apiKey').value.trim(); }
+
+function fmtTime(s) {
+  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}
+
+function getSupportedMime() {
+  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+  for (const t of types) { if (MediaRecorder.isTypeSupported(t)) return t; }
+  return 'audio/webm';
+}
+
+async function startRec() {
+  if (!getKey()) {
+    setStatus('transcribeStatus', 'Najpierw wpisz klucz API.', 'err');
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioChunks = [];
+    mediaRecorder = new MediaRecorder(stream, { mimeType: getSupportedMime() });
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      audioBlob = new Blob(audioChunks, { type: getSupportedMime() });
+      document.getElementById('btnTranscribe').disabled = false;
+      setStatus('recStatus', '✓ Nagranie gotowe (' + fmtTime(seconds) + '). Kliknij "Transkrybuj".', 'ok');
+      stream.getTracks().forEach(t => t.stop());
+    };
+    mediaRecorder.start(1000);
+    seconds = 0;
+    document.getElementById('timer').textContent = '00:00';
+    timerInterval = setInterval(() => { seconds++; document.getElementById('timer').textContent = fmtTime(seconds); }, 1000);
+    document.getElementById('btnStart').classList.add('hidden');
+    document.getElementById('btnStop').classList.remove('hidden');
+    document.getElementById('recRow').classList.remove('hidden');
+    setStatus('recStatus', '', '');
+  } catch (e) {
+    setStatus('recStatus', 'Brak dostępu do mikrofonu: ' + e.message, 'err');
+  }
+}
+
+function stopRec() {
+  clearInterval(timerInterval);
+  mediaRecorder.stop();
+  document.getElementById('btnStop').classList.add('hidden');
+  document.getElementById('btnStart').classList.remove('hidden');
+  document.getElementById('recRow').classList.add('hidden');
+}
+
+function handleFile(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  audioBlob = f;
+  document.getElementById('fileStatus').textContent = '✓ ' + f.name + ' (' + (f.size / 1024).toFixed(0) + ' KB)';
+  document.getElementById('fileStatus').className = 'status ok';
+  document.getElementById('btnTranscribe').disabled = false;
+}
+
+function setProgress(pct) {
+  document.getElementById('progressFill').style.width = pct + '%';
+}
+
+function setStatus(id, msg, cls) {
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.className = 'status' + (cls ? ' ' + cls : '');
+}
+
+async function transcribe() {
+  const key = getKey();
+  if (!key) { alert('Wpisz klucz API.'); return; }
+  if (!audioBlob) { alert('Brak nagrania lub pliku.'); return; }
+
+  const btn = document.getElementById('btnTranscribe');
+  btn.disabled = true;
+  btn.textContent = 'Przetwarzanie...';
+  document.getElementById('resultCard').classList.add('hidden');
+  setProgress(10);
+  setStatus('transcribeStatus', 'Wysyłanie audio do Whisper...', '');
+
+  try {
+    const ext = getExt();
+    const formData = new FormData();
+    formData.append('file', audioBlob, 'audio.' + ext);
+    formData.append('model', 'whisper-1');
+    formData.append('language', 'pl');
+
+    const r1 = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + key },
+      body: formData
+    });
+    const j1 = await r1.json();
+    if (!r1.ok) throw new Error(j1.error?.message || 'Błąd Whisper API');
+
+    const transcript = j1.text;
+    document.getElementById('transcriptOut').value = transcript;
+    setProgress(60);
+    setStatus('transcribeStatus', 'Transkrypcja gotowa. Generuję podsumowanie i mail...', '');
+
+    const ctx = document.getElementById('context').value.trim();
+    const prompt = `Jesteś asystentem sprzedawcy przydomowych oczyszczalni ścieków marki Kingspan (BioDisc, BioAir, BioFicient).
+${ctx ? 'Kontekst rozmowy: ' + ctx + '\n' : ''}
+Na podstawie transkrypcji poniżej:
+
+1. Napisz PODSUMOWANIE SPOTKANIA (max 150 słów) — kluczowe fakty, potrzeby klienta, ustalenia, następne kroki.
+2. Napisz profesjonalny MAIL PODSUMOWUJĄCY do klienta po polsku — z podziękowaniem za rozmowę, kluczowymi ustaleniami i następnym krokiem.
+
+Format odpowiedzi:
+PODSUMOWANIE:
+[treść]
+
+MAIL:
+[treść]
+
+Transkrypcja:
+${transcript}`;
+
+    const r2 = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'gpt-4o', messages: [{ role: 'user', content: prompt }], max_tokens: 1200 })
+    });
+    const j2 = await r2.json();
+    if (!r2.ok) throw new Error(j2.error?.message || 'Błąd GPT-4o');
+
+    const full = j2.choices[0].message.content;
+    const sumMatch = full.match(/PODSUMOWANIE:\s*([\s\S]*?)(?=MAIL:|$)/i);
+    const mailMatch = full.match(/MAIL:\s*([\s\S]*)/i);
+    document.getElementById('summaryOut').value = sumMatch ? sumMatch[1].trim() : full;
+    document.getElementById('emailOut').value = mailMatch ? mailMatch[1].trim() : '';
+    document.getElementById('resultCard').classList.remove('hidden');
+    setProgress(100);
+    setStatus('transcribeStatus', '✓ Gotowe!', 'ok');
+    document.getElementById('resultCard').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) {
+    setStatus('transcribeStatus', 'Błąd: ' + e.message, 'err');
+    setProgress(0);
+  }
+
+  btn.disabled = false;
+  btn.textContent = 'Transkrybuj i generuj mail ↗';
+}
+
+function getExt() {
+  if (audioBlob instanceof File) return audioBlob.name.split('.').pop() || 'webm';
+  const mime = audioBlob.type;
+  if (mime.includes('mp4') || mime.includes('m4a')) return 'm4a';
+  if (mime.includes('ogg')) return 'ogg';
+  if (mime.includes('wav')) return 'wav';
+  return 'webm';
+}
+
+function copy(id, btn) {
+  navigator.clipboard.writeText(document.getElementById(id).value).then(() => {
+    const orig = btn.textContent;
+    btn.textContent = '✓ Skopiowano!';
+    setTimeout(() => { btn.textContent = orig; }, 1800);
+  });
+}
+</script>
+</body>
+</html>
